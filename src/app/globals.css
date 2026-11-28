@@ -1,26 +1,108 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+
+  --background: light-dark(#f8f9fa, #0f1115);
+  --foreground: light-dark(#111318, #e8eaed);
+  --panel: light-dark(#ffffff, #15181e);
+  --card: light-dark(#ffffff, #181c23);
+  --popover: light-dark(#ffffff, #1b2028);
+  --popover-foreground: light-dark(#111318, #e8eaed);
+  --primary: light-dark(#2563eb, #60a5fa);
+  --primary-foreground: light-dark(#ffffff, #0b1220);
+  --secondary: light-dark(#f1f3f5, #222732);
+  --secondary-foreground: light-dark(#1e232c, #d8dce4);
+  --muted: light-dark(#eff1f4, #1e232d);
+  --muted-foreground: light-dark(#646d7b, #8f98a8);
+  --accent: light-dark(#e9edf3, #252b37);
+  --accent-foreground: light-dark(#111318, #f1f3f5);
+  --destructive: light-dark(#dc2626, #ef4444);
+  --destructive-foreground: #ffffff;
+  --border: light-dark(#e2e5ea, #272d38);
+  --ring: light-dark(#2563eb, #60a5fa);
+  --canvas-bg: light-dark(#eef0f3, #0b0d11);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-canvas-bg: var(--canvas-bg);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+/* Transparent checkerboard background for SVG canvas */
+.bg-checkerboard {
+  background-color: light-dark(#ffffff, #1b1f27);
+  background-image:
+    linear-gradient(45deg, light-dark(#e5e7eb, #262c36) 25%, transparent 25%),
+    linear-gradient(-45deg, light-dark(#e5e7eb, #262c36) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, light-dark(#e5e7eb, #262c36) 75%),
+    linear-gradient(-45deg, transparent 75%, light-dark(#e5e7eb, #262c36) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+/* Compact scrollbars for design-tool panels */
+.playground-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Canvas inline SVG selection & hover indicators */
+.f13-svg-stage svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.f13-svg-stage [data-f13-eid]:hover {
+  cursor: pointer;
+}
+
+.f13-svg-stage [data-f13-hovered="true"] {
+  outline: 1.5px dashed #3b82f6;
+  outline-offset: 2px;
+}
+
+.f13-svg-stage [data-f13-selected="true"] {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
