@@ -5,6 +5,22 @@ export const F13_MODEL = "espresso" as const;
 
 export const F13_TIMEOUT_MS = 300_000;
 export const F13_MAX_PROMPT_LENGTH = 8_000;
+export const F13_MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB max per F13 Espresso docs
+export const F13_SUPPORTED_IMAGE_MIMES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
+
+export type F13SupportedImageMime = (typeof F13_SUPPORTED_IMAGE_MIMES)[number];
+
+export interface F13ReferenceImage {
+  /** Base64 data URL: data:image/(png|jpeg|webp);base64,... */
+  dataUrl: string;
+  fileName?: string;
+  mimeType: string;
+  sizeBytes: number;
+}
 
 export interface F13LanguageOption {
   code: F13LanguageCode;
@@ -83,13 +99,27 @@ export interface F13GenerationConfig {
 
 export interface F13GenerateRequest extends F13GenerationConfig {
   prompt: string;
+  /** Optional base64 data URL (PNG, JPEG, or WebP, max 5 MB) */
+  referenceImageDataUrl?: string | null;
 }
+
+export type F13MessageContentPart =
+  | {
+      type: "text";
+      text: string;
+    }
+  | {
+      type: "image_url";
+      image_url: {
+        url: string;
+      };
+    };
 
 export interface F13UpstreamRequestBody {
   model: typeof F13_MODEL;
   messages: Array<{
     role: "user";
-    content: string;
+    content: string | F13MessageContentPart[];
   }>;
   labels?: boolean;
   language?: F13LanguageCode;
@@ -138,6 +168,7 @@ export interface F13GenerateResponse {
   created: number;
   model: string;
   prompt: string;
+  usedReferenceImage: boolean;
   config: F13GenerationConfig;
   svg: string;
   photo: F13PhotoResult | null;

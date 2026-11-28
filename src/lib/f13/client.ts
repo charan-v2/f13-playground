@@ -5,6 +5,7 @@ import {
   F13_TIMEOUT_MS,
   type F13GenerateRequest,
   type F13GenerateResponse,
+  type F13MessageContentPart,
   type F13PhotoResult,
   type F13UpstreamRequestBody,
   type F13UpstreamResponse,
@@ -61,9 +62,27 @@ export class F13EspressoClient {
       });
     }
 
+    const trimmedPrompt = input.prompt.trim();
+    const hasReferenceImage = Boolean(input.referenceImageDataUrl);
+
+    let messageContent: string | F13MessageContentPart[];
+    if (input.referenceImageDataUrl) {
+      const parts: F13MessageContentPart[] = [];
+      if (trimmedPrompt) {
+        parts.push({ type: "text", text: trimmedPrompt });
+      }
+      parts.push({
+        type: "image_url",
+        image_url: { url: input.referenceImageDataUrl },
+      });
+      messageContent = parts;
+    } else {
+      messageContent = trimmedPrompt;
+    }
+
     const body: F13UpstreamRequestBody = {
       model: F13_MODEL,
-      messages: [{ role: "user", content: input.prompt }],
+      messages: [{ role: "user", content: messageContent }],
       labels: input.labels,
       language: input.language,
       photo: input.photo,
@@ -176,7 +195,8 @@ export class F13EspressoClient {
       id: parsed.id ?? `espresso-${Date.now()}`,
       created: parsed.created ?? Math.floor(Date.now() / 1000),
       model: parsed.model ?? F13_MODEL,
-      prompt: input.prompt,
+      prompt: trimmedPrompt,
+      usedReferenceImage: hasReferenceImage,
       config: {
         labels: input.labels,
         language: input.language,

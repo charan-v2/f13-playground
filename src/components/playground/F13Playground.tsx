@@ -13,6 +13,7 @@ import type {
   F13ApiErrorResponse,
   F13GenerateResponse,
   F13GenerationConfig,
+  F13ReferenceImage,
 } from "@/lib/f13/types";
 import {
   SAMPLE_LOCAL_SVG,
@@ -69,6 +70,7 @@ function createDocumentFromSvg(params: {
   rawSvg: string;
   durationMs: number;
   photo: ActiveSvgDocument["photo"];
+  referenceImage?: F13ReferenceImage | null;
   timestamp?: number;
 }): { ok: true; doc: ActiveSvgDocument } | { ok: false; error: string } {
   const sanitized = sanitizeSvg(params.rawSvg);
@@ -98,6 +100,7 @@ function createDocumentFromSvg(params: {
       sanitizedOriginalWithIds: tree.svgWithEditorIds,
       currentSvg: tree.svgWithEditorIds,
       photo: params.photo,
+      referenceImage: params.referenceImage ?? null,
       sanitizationWarnings: sanitized.warnings,
       originalMetadata,
     },
@@ -163,6 +166,8 @@ export function F13Playground() {
 
   // Generation controls state
   const [prompt, setPrompt] = React.useState("a red bicycle, side view");
+  const [referenceImage, setReferenceImage] =
+    React.useState<F13ReferenceImage | null>(null);
   const [config, setConfig] = React.useState<F13GenerationConfig>(INITIAL_CONFIG);
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [elapsedMs, setElapsedMs] = React.useState(0);
@@ -263,9 +268,13 @@ export function F13Playground() {
 
   // Run F13 API generation
   const runGeneration = React.useCallback(
-    async (targetPrompt: string, targetConfig: F13GenerationConfig) => {
+    async (
+      targetPrompt: string,
+      targetConfig: F13GenerationConfig,
+      targetReferenceImage: F13ReferenceImage | null = null
+    ) => {
       const trimmed = targetPrompt.trim();
-      if (!trimmed) return;
+      if (!trimmed && !targetReferenceImage) return;
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -281,6 +290,7 @@ export function F13Playground() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt: trimmed,
+            referenceImageDataUrl: targetReferenceImage?.dataUrl ?? null,
             labels: targetConfig.labels,
             language: targetConfig.language,
             photo: targetConfig.photo,
@@ -303,14 +313,21 @@ export function F13Playground() {
           return;
         }
 
+        const displayPrompt =
+          body.prompt ||
+          (targetReferenceImage?.fileName
+            ? `Reference image: ${targetReferenceImage.fileName}`
+            : "Reference image");
+
         const built = createDocumentFromSvg({
           id: body.id || `f13-${Date.now()}`,
           source: "f13-api",
-          prompt: body.prompt,
+          prompt: displayPrompt,
           config: body.config,
           rawSvg: body.svg,
           durationMs: body.durationMs,
           photo: body.photo,
+          referenceImage: targetReferenceImage,
         });
 
         if (!built.ok) {
@@ -337,6 +354,7 @@ export function F13Playground() {
           sanitizedOriginalSvg: built.doc.sanitizedOriginalSvg,
           durationMs: built.doc.durationMs,
           photo: built.doc.photo,
+          referenceImage: targetReferenceImage,
           metadata: built.doc.originalMetadata,
           source: "f13-api",
         };
@@ -575,10 +593,12 @@ export function F13Playground() {
       rawSvg: entry.originalSvg,
       durationMs: entry.durationMs,
       photo: entry.photo,
+      referenceImage: entry.referenceImage ?? null,
       timestamp: entry.timestamp,
     });
     if (built.ok) {
       setPrompt(entry.prompt);
+      setReferenceImage(entry.referenceImage ?? null);
       setConfig(entry.config);
       activateDocument(built.doc);
       showToast("Loaded generation from history");
@@ -705,6 +725,7 @@ export function F13Playground() {
           <div style={{ width: leftWidth }} className="h-full shrink-0">
             <GenerationPanel
               prompt={prompt}
+              referenceImage={referenceImage}
               config={config}
               isGenerating={isGenerating}
               elapsedMs={elapsedMs}
@@ -713,19 +734,26 @@ export function F13Playground() {
               activeDocId={doc.id}
               promptTextareaRef={promptTextareaRef}
               onPromptChange={setPrompt}
+              onReferenceImageChange={setReferenceImage}
               onConfigChange={setConfig}
-              onGenerate={() => runGeneration(prompt, config)}
+              onGenerate={() => runGeneration(prompt, config, referenceImage)}
               onCancel={handleCancelGeneration}
               onDismissError={() => setApiError(null)}
               onSelectExample={handleSelectExample}
               onOpenHistoryEntry={handleOpenHistoryEntry}
               onRegenerateHistoryEntry={(entry) => {
                 setPrompt(entry.prompt);
+                setReferenceImage(entry.referenceImage ?? null);
                 setConfig(entry.config);
-                runGeneration(entry.prompt, entry.config);
+                runGeneration(
+                  entry.prompt,
+                  entry.config,
+                  entry.referenceImage ?? null
+                );
               }}
               onDuplicateHistoryPrompt={(entry) => {
                 setPrompt(entry.prompt);
+                setReferenceImage(entry.referenceImage ?? null);
                 setConfig(entry.config);
                 promptTextareaRef.current?.focus();
               }}

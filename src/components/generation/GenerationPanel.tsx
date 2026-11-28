@@ -8,12 +8,14 @@ import {
   CopyPlus,
   FlaskConical,
   History,
+  ImagePlus,
   Loader2,
   Play,
   RefreshCw,
   Sparkles,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,10 +23,14 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   F13_LANGUAGES,
+  F13_MAX_IMAGE_BYTES,
   F13_MAX_PROMPT_LENGTH,
+  F13_SUPPORTED_IMAGE_MIMES,
   type F13GenerationConfig,
   type F13LanguageCode,
+  type F13ReferenceImage,
 } from "@/lib/f13/types";
+import { formatBytes } from "@/lib/svg/metadata";
 import {
   EXAMPLE_PROMPTS,
   PROMPT_CATEGORIES,
@@ -36,6 +42,7 @@ import { cn } from "@/lib/utils";
 
 export interface GenerationPanelProps {
   prompt: string;
+  referenceImage: F13ReferenceImage | null;
   config: F13GenerationConfig;
   isGenerating: boolean;
   elapsedMs: number;
@@ -44,6 +51,7 @@ export interface GenerationPanelProps {
   activeDocId: string;
   promptTextareaRef: React.RefObject<HTMLTextAreaElement | null>;
   onPromptChange: (value: string) => void;
+  onReferenceImageChange: (image: F13ReferenceImage | null) => void;
   onConfigChange: (next: F13GenerationConfig) => void;
   onGenerate: () => void;
   onCancel: () => void;
@@ -71,6 +79,7 @@ function formatRelativeTime(timestamp: number): string {
 
 export function GenerationPanel({
   prompt,
+  referenceImage,
   config,
   isGenerating,
   elapsedMs,
@@ -79,6 +88,7 @@ export function GenerationPanel({
   activeDocId,
   promptTextareaRef,
   onPromptChange,
+  onReferenceImageChange,
   onConfigChange,
   onGenerate,
   onCancel,
@@ -97,8 +107,65 @@ export function GenerationPanel({
     "examples"
   );
 
+  const imageInputRef = React.useRef<HTMLInputElement>(null);
+  const [imageError, setImageError] = React.useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = React.useState(false);
+
   const charCount = prompt.length;
   const isOverLimit = charCount > F13_MAX_PROMPT_LENGTH;
+  const canGenerate =
+    (prompt.trim().length > 0 || Boolean(referenceImage)) && !isOverLimit;
+
+  const processImageFile = React.useCallback(
+    (file: File) => {
+      setImageError(null);
+      if (
+        !F13_SUPPORTED_IMAGE_MIMES.includes(
+          file.type as (typeof F13_SUPPORTED_IMAGE_MIMES)[number]
+        )
+      ) {
+        setImageError("Unsupported format. Use PNG, JPEG, or WebP.");
+        return;
+      }
+      if (file.size > F13_MAX_IMAGE_BYTES) {
+        setImageError(
+          `Image is ${formatBytes(file.size)}. Maximum size is 5 MB.`
+        );
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          onReferenceImageChange({
+            dataUrl: reader.result,
+            fileName: file.name || "reference-image",
+            mimeType: file.type,
+            sizeBytes: file.size,
+          });
+        }
+      };
+      reader.onerror = () => {
+        setImageError("Failed to read the selected image file.");
+      };
+      reader.readAsDataURL(file);
+    },
+    [onReferenceImageChange]
+  );
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          event.preventDefault();
+          processImageFile(file);
+          return;
+        }
+      }
+    }
+  };
 
   const filteredExamples = React.useMemo(() => {
     if (selectedCategory === "All") return EXAMPLE_PROMPTS;
@@ -108,7 +175,7 @@ export function GenerationPanel({
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
-      if (!isGenerating && prompt.trim() && !isOverLimit) {
+      if (!isGenerating && canGenerate) {
         onGenerate();
       }
     }
@@ -141,10 +208,98 @@ export function GenerationPanel({
           value={prompt}
           onChange={(e) => onPromptChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          rows={4}
-          placeholder="Describe a real object, textbook diagram, chart with data, or map..."
+          onPaste={handlePaste}
+          rows={3}
+          placeholder={
+            referenceImage
+              ? "Optional: name what the picture shows (e.g. 'my watering can') to improve labels…"
+              : "Describe a real object, textbook diagram, chart with data, or map..."
+          }
           className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
+
+        {/* Reference Image (Image-to-SVG) */}
+        <div className="space-y-1.5">
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) processImageFile(file);
+              e.target.value = "";
+            }}
+          />
+          {referenceImage ? (
+            <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={referenceImage.dataUrl}
+                alt="Reference preview"
+                className="h-10 w-10 shrink-0 rounded border border-border bg-background object-contain"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-medium text-foreground">
+                  {referenceImage.fileName || "Reference image"}
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {formatBytes(referenceImage.sizeBytes)} · Always draws this
+                  picture
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => {
+                  onReferenceImageChange(null);
+                  setImageError(null);
+                }}
+                aria-label="Remove reference image"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragOver(true);
+              }}
+              onDragLeave={() => setIsDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragOver(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) processImageFile(file);
+              }}
+              onClick={() => imageInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  imageInputRef.current?.click();
+                }
+              }}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-2.5 py-1.5 text-[11px] transition-colors",
+                isDragOver
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+              )}
+            >
+              <ImagePlus className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                Reference image (PNG/JPEG/WebP, ≤5 MB)
+              </span>
+            </div>
+          )}
+          {imageError && (
+            <p className="text-[10px] text-destructive">{imageError}</p>
+          )}
+        </div>
 
         {/* F13 Options */}
         <div className="space-y-2.5 rounded-md border border-border/70 bg-muted/35 p-2.5">
@@ -217,7 +372,7 @@ export function GenerationPanel({
             <Button
               className="flex-1"
               onClick={onGenerate}
-              disabled={!prompt.trim() || isOverLimit}
+              disabled={!canGenerate}
             >
               <Play className="h-3.5 w-3.5" />
               <span>Generate SVG</span>
@@ -416,13 +571,17 @@ export function GenerationPanel({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="line-clamp-2 text-xs font-medium text-foreground">
-                          {entry.prompt}
+                          {entry.prompt ||
+                            (entry.referenceImage?.fileName
+                              ? `Reference: ${entry.referenceImage.fileName}`
+                              : "Reference image")}
                         </p>
-                        {entry.photo && (
-                          <Badge variant="default" className="shrink-0">
-                            PNG
-                          </Badge>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {entry.referenceImage && (
+                            <Badge variant="secondary">Ref</Badge>
+                          )}
+                          {entry.photo && <Badge variant="default">PNG</Badge>}
+                        </div>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
                         <span className="inline-flex items-center gap-0.5 font-mono">

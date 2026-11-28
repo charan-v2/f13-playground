@@ -56,7 +56,7 @@ export function getFriendlyF13ErrorMessage(
         ? `Rate limit exceeded (max 2 requests/second). Please wait ${retryAfter}s before trying again.`
         : "Rate limit exceeded (max 2 requests/second). Wait a moment and try again.";
     case "request_too_large":
-      return "The request payload is too large. Shorten the prompt (max 8,000 characters).";
+      return "The request payload exceeds the 8 MB limit. Use a smaller reference image (max 5 MB) or shorten the prompt.";
     case "timeout":
       return "Generation timed out (300s limit). Drawings can take longer; try simplifying the prompt or retrying.";
     case "generation_failed":
@@ -64,7 +64,10 @@ export function getFriendlyF13ErrorMessage(
     case "aborted":
       return "Generation request was cancelled.";
     case "invalid_request":
-      return fallbackMessage || "The request parameters were rejected by F13 Espresso.";
+      return (
+        fallbackMessage ||
+        "The request parameters were rejected by F13 Espresso. Check that any reference image is a PNG, JPEG, or WebP under 5 MB."
+      );
     default:
       return fallbackMessage || "An unexpected error occurred while calling F13 Espresso.";
   }

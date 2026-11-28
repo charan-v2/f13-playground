@@ -33,6 +33,41 @@ describe("generateRequestSchema", () => {
       }).success
     ).toBe(false);
   });
+
+  it("accepts a base64 PNG/JPEG/WebP reference image with optional prompt", () => {
+    const samplePngDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const res = generateRequestSchema.safeParse({
+      prompt: "",
+      referenceImageDataUrl: samplePngDataUrl,
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects external image URLs and unsupported image MIME types", () => {
+    expect(
+      generateRequestSchema.safeParse({
+        prompt: "my watering can",
+        referenceImageDataUrl: "https://example.com/can.jpg",
+      }).success
+    ).toBe(false);
+
+    expect(
+      generateRequestSchema.safeParse({
+        prompt: "my watering can",
+        referenceImageDataUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+      }).success
+    ).toBe(false);
+  });
+
+  it("rejects reference images exceeding 5 MB", () => {
+    const overFiveMbBase64 = "A".repeat(7_000_000);
+    const res = generateRequestSchema.safeParse({
+      prompt: "huge photo",
+      referenceImageDataUrl: `data:image/jpeg;base64,${overFiveMbBase64}`,
+    });
+    expect(res.success).toBe(false);
+  });
 });
 
 describe("F13EspressoClient", () => {
@@ -109,6 +144,103 @@ describe("F13EspressoClient", () => {
     expect(result.svg).toContain("<svg");
     expect(result.photo?.b64Json).toContain("iVBORw0KGgo");
     expect(result.photo?.width).toBe(1024);
+  });
+
+  it("sends multipart content array when referenceImageDataUrl is provided", async () => {
+    const sampleDataUrl =
+      "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==";
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "chatcmpl-ref-1",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content:
+                  '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 10" /></svg>',
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const client = new F13EspressoClient({
+      apiKey: "test-key",
+      fetchImpl: mockFetch,
+    });
+
+    const result = await client.generate({
+      prompt: "my watering can",
+      referenceImageDataUrl: sampleDataUrl,
+      labels: true,
+      language: "en",
+      photo: false,
+    });
+
+    const [, init] = mockFetch.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({
+      model: "espresso",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "my watering can" },
+            { type: "image_url", image_url: { url: sampleDataUrl } },
+          ],
+        },
+      ],
+      labels: true,
+      language: "en",
+      photo: false,
+    });
+    expect(result.usedReferenceImage).toBe(true);
+  });
+
+  it("sends only image_url part when reference image is sent without text prompt", async () => {
+    const sampleDataUrl =
+      "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "chatcmpl-ref-2",
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const client = new F13EspressoClient({
+      apiKey: "test-key",
+      fetchImpl: mockFetch,
+    });
+
+    await client.generate({
+      prompt: "",
+      referenceImageDataUrl: sampleDataUrl,
+      labels: false,
+      language: "en",
+      photo: false,
+    });
+
+    const [, init] = mockFetch.mock.calls[0];
+    expect(JSON.parse(init.body).messages).toEqual([
+      {
+        role: "user",
+        content: [{ type: "image_url", image_url: { url: sampleDataUrl } }],
+      },
+    ]);
   });
 
   it("handles missing optional PNG gracefully", async () => {

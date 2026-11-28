@@ -1,4 +1,8 @@
-import type { F13GenerationConfig, F13PhotoResult } from "@/lib/f13/types";
+import type {
+  F13GenerationConfig,
+  F13PhotoResult,
+  F13ReferenceImage,
+} from "@/lib/f13/types";
 import type { SvgDiagnostics } from "@/lib/svg/metadata";
 
 export type CanvasBackground = "checkerboard" | "white" | "dark";
@@ -29,6 +33,8 @@ export interface ActiveSvgDocument {
   currentSvg: string;
   /** Optional aligned PNG returned by F13 when photo: true */
   photo: F13PhotoResult | null;
+  /** Optional reference image sent to F13 for image-to-SVG generation */
+  referenceImage?: F13ReferenceImage | null;
   /** Warnings emitted during sanitization */
   sanitizationWarnings: string[];
   /** Diagnostics computed from the original sanitized SVG */

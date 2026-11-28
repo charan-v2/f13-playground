@@ -90,6 +90,22 @@ export function MetadataPanel({
             original={`labels=${doc.config.labels}, lang=${doc.config.language}, photo=${doc.config.photo}`}
           />
           <div className="flex items-center justify-between py-1 text-xs">
+            <span className="text-muted-foreground">Reference image</span>
+            {doc.referenceImage ? (
+              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span className="max-w-36 truncate">
+                  {doc.referenceImage.fileName || "Attached"}
+                </span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <XCircle className="h-3.5 w-3.5" />
+                None
+              </span>
+            )}
+          </div>
+          <div className="flex items-center justify-between py-1 text-xs">
             <span className="text-muted-foreground">Aligned PNG returned</span>
             {doc.photo ? (
               <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">

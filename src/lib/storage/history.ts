@@ -1,4 +1,8 @@
-import type { F13GenerationConfig, F13PhotoResult } from "@/lib/f13/types";
+import type {
+  F13GenerationConfig,
+  F13PhotoResult,
+  F13ReferenceImage,
+} from "@/lib/f13/types";
 import type { SvgDiagnostics } from "@/lib/svg/metadata";
 
 export interface GenerationHistoryEntry {
@@ -10,6 +14,7 @@ export interface GenerationHistoryEntry {
   sanitizedOriginalSvg: string;
   durationMs: number;
   photo: F13PhotoResult | null;
+  referenceImage?: F13ReferenceImage | null;
   metadata: SvgDiagnostics;
   source: "f13-api" | "sample" | "import";
 }

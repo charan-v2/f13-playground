@@ -20,7 +20,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ### Generation & F13 Espresso Integration
 - **Reusable server-side client** (`src/lib/f13/client.ts`) calling `POST https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions` with `model: "espresso"`.
 - **Zod-validated route handler** (`POST /api/generate`) with 300-second upstream timeout, automatic retries disabled, client-side request cancellation (`AbortController`), and elapsed-time counter (no simulated percentage progress).
-- **Documented Espresso parameters**: `labels` (drawings, best effort), `language` (all 55 documented language codes), and `photo` (drawings & diagrams, best effort).
+- **Documented Espresso parameters**: `labels` (drawings, best effort), `language` (all 55 documented language codes), `photo` (drawings & diagrams, best effort), and **Reference Image** (PNG/JPEG/WebP up to 5 MB sent as an OpenAI `image_url` base64 data URL; text prompt optional).
 - **Clear error handling** for missing/expired API key (`401`), unsupported prompts (`422`), rate limiting (`429` with `Retry-After`), timeouts (`504`), and upstream failures.
 - **Categorized Example Prompt Library** distinguishing **Documented** F13 capabilities from **Experimental** prompts.
 
