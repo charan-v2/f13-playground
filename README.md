@@ -7,15 +7,27 @@ An interactive web-based experimentation lab built for the **Big Berlin Hack** t
 ```bash
 npm install
 cp .env.example .env.local
-# Add your ESPRESSO_API_KEY in .env.local
+# Add your ESPRESSO_API_KEY and GEMINI_API_KEY in .env.local
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-> **Note:** `ESPRESSO_API_KEY` is read strictly on the server inside `POST /api/generate` and is never exposed to the browser, client bundle, or browser storage. Keys expire every 48 hours per the F13 Espresso API documentation.
+> **Note:** Both `ESPRESSO_API_KEY` and `GEMINI_API_KEY` are read strictly on the server inside Next.js Route Handlers (`/api/generate` and `/api/enhance-prompt`) and are never exposed to the browser, client bundle, or browser storage. F13 keys expire every 48 hours; the Gemini model is configurable via `GEMINI_MODEL` (default: `gemini-2.5-flash`).
 
 ## Features
+
+### Prompt Studio & Reusable Style Profiles (Gemini)
+- **Server-side Gemini integration** (`src/lib/gemini/client.ts` & `POST /api/enhance-prompt`) acting as a specialist prompt engineer for F13 Espresso.
+- **Enhance prompt** button beside the prompt input: transforms raw descriptions into structured JSON containing an editable **Enhanced prompt**, **Visual specification** (perspective, composition, colour palette, outlines, shading, detail, background), and honest **Potential F13 limitations**.
+- **Accept or Reject workflow**: inspect and edit the enhanced prompt before accepting it and sending to F13.
+- **8 Reusable Style Profiles** (`Flat vector`, `Isometric`, `Cartoon`, `Pixel art`, `Technical illustration`, `Blueprint`, `Line art`, `Custom`) with local custom profile persistence (`localStorage`).
+
+### Asset Consistency Lab & Deterministic SVG Normalization
+- **Multi-object collection builder** applying one shared style profile across multiple subjects with rate-limit-paced non-streaming F13 execution (respecting the ≤2 req/s limit).
+- **Gallery, Original vs. Enhanced (A/B), and Structure Matrix views** to inspect visual coherence, colour palettes, dimensions, viewBox, stroke widths, and element/path counts.
+- **Requested vs. Observed Diagnostics** distinguishing requested style profile properties from what was actually emitted in the generated SVG.
+- **Deterministic SVG Normalization** (`src/lib/svg/normalize.ts`) for perceptual palette snapping, uniform square viewBox + padding, and consistent stroke widths—always preserving the original generated SVG.
 
 ### Generation & F13 Espresso Integration
 - **Reusable server-side client** (`src/lib/f13/client.ts`) calling `POST https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions` with `model: "espresso"`.

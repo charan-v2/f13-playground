@@ -9,6 +9,8 @@ import {
   Download,
   FileCode,
   FileImage,
+  FlaskConical,
+  Layers,
   Moon,
   Plus,
   Redo2,
@@ -17,6 +19,7 @@ import {
   Undo2,
   Upload,
 } from "lucide-react";
+import type { WorkspaceMode } from "@/types/playground";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,12 +37,14 @@ import {
 } from "@/components/ui/tooltip";
 
 export interface TopToolbarProps {
+  workspaceMode: WorkspaceMode;
   canUndo: boolean;
   canRedo: boolean;
   hasEdits: boolean;
   hasPhoto: boolean;
   historyCount: number;
   resolvedScheme: "light" | "dark";
+  onWorkspaceModeChange: (mode: WorkspaceMode) => void;
   onNewGeneration: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -57,12 +62,14 @@ export interface TopToolbarProps {
 }
 
 export function TopToolbar({
+  workspaceMode,
   canUndo,
   canRedo,
   hasEdits,
   hasPhoto,
   historyCount,
   resolvedScheme,
+  onWorkspaceModeChange,
   onNewGeneration,
   onUndo,
   onRedo,
@@ -113,15 +120,53 @@ export function TopToolbar({
 
         <div className="h-4 w-px bg-border" />
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" onClick={onNewGeneration}>
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">New</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Focus prompt for a new generation</TooltipContent>
-        </Tooltip>
+        {/* Workspace Mode Switcher */}
+        <div
+          className="inline-flex rounded-md border border-border bg-muted/60 p-0.5"
+          role="tablist"
+          aria-label="Workspace mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceMode === "playground"}
+            onClick={() => onWorkspaceModeChange("playground")}
+            className={`inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] transition-colors cursor-pointer ${
+              workspaceMode === "playground"
+                ? "bg-background font-medium text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Layers className="h-3 w-3" />
+            <span>Playground</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceMode === "consistency"}
+            onClick={() => onWorkspaceModeChange("consistency")}
+            className={`inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] transition-colors cursor-pointer ${
+              workspaceMode === "consistency"
+                ? "bg-background font-medium text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <FlaskConical className="h-3 w-3" />
+            <span>Consistency Lab</span>
+          </button>
+        </div>
+
+        {workspaceMode === "playground" && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="sm" onClick={onNewGeneration}>
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">New</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Focus prompt for a new generation</TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       {/* Center: History / Edit actions */}

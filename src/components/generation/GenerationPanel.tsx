@@ -12,11 +12,14 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
+  Wand2,
   X,
 } from "lucide-react";
+import { PromptEnhancerCard } from "@/components/prompt-studio/PromptEnhancerCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -30,6 +33,8 @@ import {
   type F13LanguageCode,
   type F13ReferenceImage,
 } from "@/lib/f13/types";
+import type { EnhancePromptResponse } from "@/lib/gemini/types";
+import type { StyleProfile } from "@/lib/styles/profiles";
 import { formatBytes } from "@/lib/svg/metadata";
 import {
   EXAMPLE_PROMPTS,
@@ -44,6 +49,12 @@ export interface GenerationPanelProps {
   prompt: string;
   referenceImage: F13ReferenceImage | null;
   config: F13GenerationConfig;
+  styleProfiles: StyleProfile[];
+  selectedStyleProfileId: string | null;
+  isEnhancing: boolean;
+  enhanceError: string | null;
+  enhancementDraft: EnhancePromptResponse | null;
+  editedEnhancedPrompt: string;
   isGenerating: boolean;
   elapsedMs: number;
   error: { code: string; message: string } | null;
@@ -53,6 +64,13 @@ export interface GenerationPanelProps {
   onPromptChange: (value: string) => void;
   onReferenceImageChange: (image: F13ReferenceImage | null) => void;
   onConfigChange: (next: F13GenerationConfig) => void;
+  onSelectStyleProfile: (id: string | null) => void;
+  onOpenStyleEditor: () => void;
+  onEnhancePrompt: () => void;
+  onEditEnhancedPrompt: (value: string) => void;
+  onAcceptEnhancement: () => void;
+  onRejectEnhancement: () => void;
+  onDismissEnhanceError: () => void;
   onGenerate: () => void;
   onCancel: () => void;
   onDismissError: () => void;
@@ -81,6 +99,12 @@ export function GenerationPanel({
   prompt,
   referenceImage,
   config,
+  styleProfiles,
+  selectedStyleProfileId,
+  isEnhancing,
+  enhanceError,
+  enhancementDraft,
+  editedEnhancedPrompt,
   isGenerating,
   elapsedMs,
   error,
@@ -90,6 +114,13 @@ export function GenerationPanel({
   onPromptChange,
   onReferenceImageChange,
   onConfigChange,
+  onSelectStyleProfile,
+  onOpenStyleEditor,
+  onEnhancePrompt,
+  onEditEnhancedPrompt,
+  onAcceptEnhancement,
+  onRejectEnhancement,
+  onDismissEnhanceError,
   onGenerate,
   onCancel,
   onDismissError,
@@ -184,22 +215,73 @@ export function GenerationPanel({
   return (
     <aside className="flex h-full flex-col border-r border-border bg-panel">
       {/* Top: Prompt & Controls */}
-      <div className="flex flex-col gap-3 border-b border-border p-3">
-        <div className="flex items-center justify-between">
+      <div className="playground-scroll flex max-h-[68%] flex-col gap-2.5 overflow-y-auto border-b border-border p-3">
+        <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="f13-prompt-input"
             className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
           >
             Prompt
           </label>
-          <span
-            className={cn(
-              "font-mono text-[10px]",
-              isOverLimit ? "text-destructive font-semibold" : "text-muted-foreground"
-            )}
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                "font-mono text-[10px]",
+                isOverLimit
+                  ? "text-destructive font-semibold"
+                  : "text-muted-foreground"
+              )}
+            >
+              {charCount.toLocaleString()} /{" "}
+              {F13_MAX_PROMPT_LENGTH.toLocaleString()}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              disabled={!prompt.trim() || isEnhancing || isOverLimit}
+              onClick={onEnhancePrompt}
+              title="Use Gemini to transform your raw prompt into a detailed F13 visual specification"
+            >
+              {isEnhancing ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Wand2 className="h-3 w-3" />
+              )}
+              <span>{isEnhancing ? "Enhancing…" : "Enhance prompt"}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Reusable Style Profile selector */}
+        <div className="flex items-center gap-1.5">
+          <select
+            aria-label="Style profile"
+            value={selectedStyleProfileId ?? ""}
+            onChange={(e) =>
+              onSelectStyleProfile(e.target.value ? e.target.value : null)
+            }
+            className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-2 text-xs text-foreground focus:border-primary focus:outline-none"
           >
-            {charCount.toLocaleString()} / {F13_MAX_PROMPT_LENGTH.toLocaleString()}
-          </span>
+            <option value="">Style profile: None (auto)</option>
+            {styleProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {!p.isBuiltIn ? " ★" : ""}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            onClick={onOpenStyleEditor}
+            title="Inspect, customize, or save style profile"
+            aria-label="Edit style profile"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </Button>
         </div>
 
         <textarea
@@ -300,6 +382,36 @@ export function GenerationPanel({
             <p className="text-[10px] text-destructive">{imageError}</p>
           )}
         </div>
+
+        {/* Gemini Prompt Enhancer Draft / Error */}
+        {enhanceError && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-[11px] text-destructive"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold">Prompt Enhancer Error</span>
+              <button
+                type="button"
+                onClick={onDismissEnhanceError}
+                className="text-[10px] underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+            <p className="mt-0.5 text-foreground/90">{enhanceError}</p>
+          </div>
+        )}
+
+        {enhancementDraft && (
+          <PromptEnhancerCard
+            result={enhancementDraft}
+            editedEnhancedPrompt={editedEnhancedPrompt}
+            onEditEnhancedPrompt={onEditEnhancedPrompt}
+            onAccept={onAcceptEnhancement}
+            onReject={onRejectEnhancement}
+          />
+        )}
 
         {/* F13 Options */}
         <div className="space-y-2.5 rounded-md border border-border/70 bg-muted/35 p-2.5">

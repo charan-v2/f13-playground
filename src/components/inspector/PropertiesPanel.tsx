@@ -18,7 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import type { StyleProfile } from "@/lib/styles/profiles";
 import type { ColorSwatch } from "@/lib/svg/metadata";
+import type { SvgNormalizationOptions } from "@/lib/svg/normalize";
 import { TEXT_TAGS, type SvgNodeInfo } from "@/lib/svg/parser";
 import {
   DEFAULT_ELEMENT_TRANSFORM,
@@ -32,6 +34,7 @@ export interface PropertiesPanelProps {
   selectedTransform: ElementTransformState;
   globalTransform: GlobalTransformState;
   palette: ColorSwatch[];
+  activeStyleProfile: StyleProfile | null;
   hasEdits: boolean;
   onSelectElement: (editorId: string | null) => void;
   onUpdateAttributes: (
@@ -48,6 +51,7 @@ export interface PropertiesPanelProps {
   onGlobalTransformChange: (next: GlobalTransformState) => void;
   onReplaceColorGlobally: (fromColor: string, toColor: string) => void;
   onRecolorGlobally: (color: string) => void;
+  onApplyNormalization: (options: SvgNormalizationOptions) => void;
   onResetAllEdits: () => void;
 }
 
@@ -56,6 +60,7 @@ export function PropertiesPanel({
   selectedTransform,
   globalTransform,
   palette,
+  activeStyleProfile,
   hasEdits,
   onSelectElement,
   onUpdateAttributes,
@@ -69,6 +74,7 @@ export function PropertiesPanel({
   onGlobalTransformChange,
   onReplaceColorGlobally,
   onRecolorGlobally,
+  onApplyNormalization,
   onResetAllEdits,
 }: PropertiesPanelProps) {
   const [uniformScale, setUniformScale] = React.useState(true);
@@ -77,6 +83,12 @@ export function PropertiesPanel({
   >(null);
   const [replacementColor, setReplacementColor] = React.useState("#2563eb");
   const [globalTintColor, setGlobalTintColor] = React.useState("#2563eb");
+  const [normSnapPalette, setNormSnapPalette] = React.useState(true);
+  const [normViewBox, setNormViewBox] = React.useState(true);
+  const [normSize, setNormSize] = React.useState(512);
+  const [normPadding, setNormPadding] = React.useState(32);
+  const [normStroke, setNormStroke] = React.useState(false);
+  const [normStrokeWidth, setNormStrokeWidth] = React.useState(2);
 
   const isTextNode = selectedNode
     ? TEXT_TAGS.has(selectedNode.tagName.toLowerCase())
@@ -817,6 +829,125 @@ export function PropertiesPanel({
               Apply tint
             </Button>
           </div>
+        </div>
+      </div>
+
+      {/* Deterministic SVG Normalization */}
+      <div className="space-y-2.5 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            SVG Normalization
+          </span>
+          <Badge variant="outline" className="text-[9px]">
+            Preserves original
+          </Badge>
+        </div>
+
+        <div className="space-y-2 rounded-md border border-border/70 bg-muted/25 p-2 text-[11px]">
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className="text-foreground">
+              Snap palette
+              {activeStyleProfile ? ` (${activeStyleProfile.name})` : ""}
+            </span>
+            <input
+              type="checkbox"
+              checked={normSnapPalette}
+              disabled={!activeStyleProfile}
+              onChange={(e) => setNormSnapPalette(e.target.checked)}
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className="text-foreground">Uniform viewBox &amp; padding</span>
+            <input
+              type="checkbox"
+              checked={normViewBox}
+              onChange={(e) => setNormViewBox(e.target.checked)}
+            />
+          </label>
+
+          {normViewBox && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <div>
+                <span className="block text-[10px] text-muted-foreground">
+                  Size (px)
+                </span>
+                <select
+                  value={normSize}
+                  onChange={(e) => setNormSize(Number(e.target.value))}
+                  className="h-6 w-full rounded border border-border bg-background px-1 font-mono text-[10px]"
+                >
+                  <option value={256}>256×256</option>
+                  <option value={512}>512×512</option>
+                  <option value={1024}>1024×1024</option>
+                </select>
+              </div>
+              <div>
+                <span className="block text-[10px] text-muted-foreground">
+                  Padding (px)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={128}
+                  step={4}
+                  value={normPadding}
+                  onChange={(e) =>
+                    setNormPadding(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="h-6 w-full rounded border border-border bg-background px-1.5 font-mono text-[10px]"
+                />
+              </div>
+            </div>
+          )}
+
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className="text-foreground">Uniform stroke width</span>
+            <input
+              type="checkbox"
+              checked={normStroke}
+              onChange={(e) => setNormStroke(e.target.checked)}
+            />
+          </label>
+
+          {normStroke && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-muted-foreground">
+                Target stroke (px)
+              </span>
+              <input
+                type="number"
+                min={0.5}
+                max={16}
+                step={0.5}
+                value={normStrokeWidth}
+                onChange={(e) =>
+                  setNormStrokeWidth(Math.max(0.5, Number(e.target.value) || 2))
+                }
+                className="h-6 w-16 rounded border border-border bg-background px-1.5 font-mono text-[10px]"
+              />
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            className="w-full"
+            onClick={() =>
+              onApplyNormalization({
+                snapPalette: normSnapPalette && Boolean(activeStyleProfile),
+                targetPalette: activeStyleProfile?.colorPalette ?? [],
+                normalizeViewBox: normViewBox,
+                targetSize: normSize,
+                padding: normPadding,
+                normalizeStrokeWidth: normStroke,
+                targetStrokeWidth: normStrokeWidth,
+              })
+            }
+          >
+            Normalize from sanitized original
+          </Button>
         </div>
       </div>
     </div>

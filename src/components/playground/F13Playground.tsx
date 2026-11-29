@@ -3,9 +3,11 @@
 import * as React from "react";
 import { SvgCanvas } from "@/components/canvas/SvgCanvas";
 import { HistoryCompareDialog } from "@/components/comparison/HistoryCompareDialog";
+import { AssetConsistencyLab } from "@/components/consistency/AssetConsistencyLab";
 import { GenerationPanel } from "@/components/generation/GenerationPanel";
 import { InspectorPanel } from "@/components/inspector/InspectorPanel";
 import { TopToolbar } from "@/components/playground/TopToolbar";
+import { StyleProfileEditorDialog } from "@/components/prompt-studio/StyleProfileEditorDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/use-theme";
 import { useUndoRedo } from "@/hooks/use-undo-redo";
@@ -15,6 +17,10 @@ import type {
   F13GenerationConfig,
   F13ReferenceImage,
 } from "@/lib/f13/types";
+import type {
+  EnhancePromptResponse,
+  GeminiApiErrorResponse,
+} from "@/lib/gemini/types";
 import {
   SAMPLE_LOCAL_SVG,
   type ExamplePrompt,
@@ -26,6 +32,15 @@ import {
   type GenerationHistoryEntry,
 } from "@/lib/storage/history";
 import {
+  deleteCustomStyleProfile,
+  loadCustomStyleProfiles,
+  saveCustomStyleProfile,
+} from "@/lib/storage/style-profiles";
+import {
+  BUILT_IN_STYLE_PROFILES,
+  type StyleProfile,
+} from "@/lib/styles/profiles";
+import {
   cleanSvgForExport,
   downloadBase64Png,
   renderSvgToPngBlob,
@@ -34,6 +49,10 @@ import {
   triggerFileDownload,
 } from "@/lib/svg/export";
 import { computeSvgDiagnostics } from "@/lib/svg/metadata";
+import {
+  normalizeSvg,
+  type SvgNormalizationOptions,
+} from "@/lib/svg/normalize";
 import { buildSvgTree } from "@/lib/svg/parser";
 import { sanitizeSvg } from "@/lib/svg/sanitize";
 import {
@@ -60,6 +79,7 @@ import type {
   CanvasBackground,
   InspectorTab,
   PhotoCompareMode,
+  WorkspaceMode,
 } from "@/types/playground";
 
 function createDocumentFromSvg(params: {
@@ -71,6 +91,7 @@ function createDocumentFromSvg(params: {
   durationMs: number;
   photo: ActiveSvgDocument["photo"];
   referenceImage?: F13ReferenceImage | null;
+  requestedStyle?: ActiveSvgDocument["requestedStyle"];
   timestamp?: number;
 }): { ok: true; doc: ActiveSvgDocument } | { ok: false; error: string } {
   const sanitized = sanitizeSvg(params.rawSvg);
@@ -101,6 +122,7 @@ function createDocumentFromSvg(params: {
       currentSvg: tree.svgWithEditorIds,
       photo: params.photo,
       referenceImage: params.referenceImage ?? null,
+      requestedStyle: params.requestedStyle ?? null,
       sanitizationWarnings: sanitized.warnings,
       originalMetadata,
     },
@@ -163,6 +185,48 @@ export function F13Playground() {
   const { resolvedScheme, toggleTheme } = useTheme();
   const promptTextareaRef = React.useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
+
+  // Workspace mode & Prompt Studio state
+  const [workspaceMode, setWorkspaceMode] =
+    React.useState<WorkspaceMode>("playground");
+  const [customStyleProfiles, setCustomStyleProfiles] = React.useState<
+    StyleProfile[]
+  >(() => loadCustomStyleProfiles());
+  const [sessionProfileOverrides, setSessionProfileOverrides] = React.useState<
+    Record<string, StyleProfile>
+  >({});
+  const [selectedStyleProfileId, setSelectedStyleProfileId] = React.useState<
+    string | null
+  >("flat-vector");
+  const [styleEditorOpen, setStyleEditorOpen] = React.useState(false);
+
+  // Gemini prompt enhancement state
+  const [isEnhancing, setIsEnhancing] = React.useState(false);
+  const [enhanceError, setEnhanceError] = React.useState<string | null>(null);
+  const [enhancementDraft, setEnhancementDraft] =
+    React.useState<EnhancePromptResponse | null>(null);
+  const [editedEnhancedPrompt, setEditedEnhancedPrompt] = React.useState("");
+  const [acceptedEnhancement, setAcceptedEnhancement] =
+    React.useState<EnhancePromptResponse | null>(null);
+
+  const allStyleProfiles = React.useMemo<StyleProfile[]>(() => {
+    const merged = [...BUILT_IN_STYLE_PROFILES, ...customStyleProfiles];
+    return merged.map((p) => sessionProfileOverrides[p.id] ?? p);
+  }, [customStyleProfiles, sessionProfileOverrides]);
+
+  const activeStyleProfile = React.useMemo<StyleProfile | null>(() => {
+    if (!selectedStyleProfileId) return null;
+    return (
+      allStyleProfiles.find((p) => p.id === selectedStyleProfileId) ??
+      allStyleProfiles[0] ??
+      null
+    );
+  }, [allStyleProfiles, selectedStyleProfileId]);
+
+  const styleProfileForEditor =
+    activeStyleProfile ??
+    allStyleProfiles.find((p) => p.id === "custom") ??
+    BUILT_IN_STYLE_PROFILES[0];
 
   // Generation controls state
   const [prompt, setPrompt] = React.useState("a red bicycle, side view");
@@ -319,6 +383,21 @@ export function F13Playground() {
             ? `Reference image: ${targetReferenceImage.fileName}`
             : "Reference image");
 
+        const requestedStylePayload =
+          acceptedEnhancement || activeStyleProfile
+            ? {
+                rawPrompt: acceptedEnhancement?.rawPrompt ?? trimmed,
+                enhancedPrompt: acceptedEnhancement
+                  ? trimmed
+                  : null,
+                styleProfile: activeStyleProfile,
+                visualSpecification:
+                  acceptedEnhancement?.visualSpecification ?? null,
+                potentialLimitations:
+                  acceptedEnhancement?.potentialLimitations ?? [],
+              }
+            : null;
+
         const built = createDocumentFromSvg({
           id: body.id || `f13-${Date.now()}`,
           source: "f13-api",
@@ -328,6 +407,7 @@ export function F13Playground() {
           durationMs: body.durationMs,
           photo: body.photo,
           referenceImage: targetReferenceImage,
+          requestedStyle: requestedStylePayload,
         });
 
         if (!built.ok) {
@@ -376,8 +456,80 @@ export function F13Playground() {
         abortControllerRef.current = null;
       }
     },
-    [activateDocument, showToast]
+    [activateDocument, showToast, acceptedEnhancement, activeStyleProfile]
   );
+
+  // Gemini Prompt Studio enhancement handler
+  const handleEnhancePrompt = React.useCallback(async () => {
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
+    setEnhanceError(null);
+    setIsEnhancing(true);
+    try {
+      const res = await fetch("/api/enhance-prompt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawPrompt: trimmed,
+          styleProfile: activeStyleProfile,
+          categoryHint: "auto",
+        }),
+      });
+      const body = (await res.json()) as
+        | EnhancePromptResponse
+        | GeminiApiErrorResponse;
+      if (!res.ok || "error" in body) {
+        setEnhanceError(
+          "error" in body
+            ? body.error.message
+            : `Prompt enhancement failed (HTTP ${res.status}).`
+        );
+        return;
+      }
+      setEnhancementDraft(body);
+      setEditedEnhancedPrompt(body.enhancedPrompt);
+      showToast(`Enhanced via ${body.model}`);
+    } catch {
+      setEnhanceError(
+        "Network error while contacting /api/enhance-prompt."
+      );
+    } finally {
+      setIsEnhancing(false);
+    }
+  }, [prompt, activeStyleProfile, showToast]);
+
+  const handleAcceptEnhancement = () => {
+    if (!enhancementDraft) return;
+    const finalPrompt = editedEnhancedPrompt.trim() || enhancementDraft.enhancedPrompt;
+    setPrompt(finalPrompt);
+    setAcceptedEnhancement({
+      ...enhancementDraft,
+      enhancedPrompt: finalPrompt,
+    });
+    setEnhancementDraft(null);
+    showToast("Accepted enhanced prompt — ready to generate");
+  };
+
+  const handleRejectEnhancement = () => {
+    setEnhancementDraft(null);
+    showToast("Discarded enhanced prompt draft");
+  };
+
+  const handleApplyNormalization = (options: SvgNormalizationOptions) => {
+    const result = normalizeSvg(doc.sanitizedOriginalSvg, options);
+    const tree = buildSvgTree(result.svg);
+    if (!tree) {
+      showToast("Normalization failed to parse SVG");
+      return;
+    }
+    svgHistory.set(tree.svgWithEditorIds);
+    setSelectedEditorId(null);
+    showToast(
+      result.appliedSteps.length > 0
+        ? `Normalized: ${result.appliedSteps[0]}`
+        : "No normalization changes applied"
+    );
+  };
 
   const handleCancelGeneration = () => {
     abortControllerRef.current?.abort();
@@ -690,14 +842,18 @@ export function F13Playground() {
     <TooltipProvider delayDuration={250}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
         <TopToolbar
+          workspaceMode={workspaceMode}
           canUndo={svgHistory.canUndo}
           canRedo={svgHistory.canRedo}
           hasEdits={hasEdits}
           hasPhoto={Boolean(doc.photo)}
           historyCount={history.length}
           resolvedScheme={resolvedScheme}
+          onWorkspaceModeChange={setWorkspaceMode}
           onNewGeneration={() => {
             setApiError(null);
+            setEnhancementDraft(null);
+            setAcceptedEnhancement(null);
             promptTextareaRef.current?.focus();
             promptTextareaRef.current?.select();
           }}
@@ -719,121 +875,206 @@ export function F13Playground() {
           onToggleTheme={toggleTheme}
         />
 
-        {/* Main 3-panel workspace */}
-        <main className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left Panel: Generation Controls */}
-          <div style={{ width: leftWidth }} className="h-full shrink-0">
-            <GenerationPanel
-              prompt={prompt}
-              referenceImage={referenceImage}
-              config={config}
-              isGenerating={isGenerating}
-              elapsedMs={elapsedMs}
-              error={apiError}
-              history={history}
-              activeDocId={doc.id}
-              promptTextareaRef={promptTextareaRef}
-              onPromptChange={setPrompt}
-              onReferenceImageChange={setReferenceImage}
-              onConfigChange={setConfig}
-              onGenerate={() => runGeneration(prompt, config, referenceImage)}
-              onCancel={handleCancelGeneration}
-              onDismissError={() => setApiError(null)}
-              onSelectExample={handleSelectExample}
-              onOpenHistoryEntry={handleOpenHistoryEntry}
-              onRegenerateHistoryEntry={(entry) => {
-                setPrompt(entry.prompt);
-                setReferenceImage(entry.referenceImage ?? null);
-                setConfig(entry.config);
-                runGeneration(
-                  entry.prompt,
-                  entry.config,
-                  entry.referenceImage ?? null
-                );
-              }}
-              onDuplicateHistoryPrompt={(entry) => {
-                setPrompt(entry.prompt);
-                setReferenceImage(entry.referenceImage ?? null);
-                setConfig(entry.config);
-                promptTextareaRef.current?.focus();
-              }}
-              onDeleteHistoryEntry={handleDeleteHistoryEntry}
-              onCompareHistoryEntry={(entry) => {
-                setCompareInitialLeft(entry.id);
-                setCompareOpen(true);
-              }}
+        {/* Main Workspace: Single Playground OR Asset Consistency Lab */}
+        {workspaceMode === "consistency" ? (
+          <AssetConsistencyLab
+            styleProfiles={allStyleProfiles}
+            selectedStyleProfileId={
+              selectedStyleProfileId ?? allStyleProfiles[0].id
+            }
+            generationConfig={config}
+            onSelectStyleProfile={(id) => setSelectedStyleProfileId(id)}
+            onOpenStyleEditor={() => setStyleEditorOpen(true)}
+            onOpenAssetInPlayground={({
+              prompt: assetPrompt,
+              rawSvg,
+              durationMs,
+              photo,
+              requestedStyle,
+            }) => {
+              const built = createDocumentFromSvg({
+                id: `lab-${Date.now()}`,
+                source: "f13-api",
+                prompt: assetPrompt,
+                config,
+                rawSvg,
+                durationMs,
+                photo,
+                requestedStyle,
+              });
+              if (built.ok) {
+                setPrompt(assetPrompt);
+                activateDocument(built.doc);
+                setWorkspaceMode("playground");
+                showToast("Opened asset in Playground editor");
+              }
+            }}
+          />
+        ) : (
+          <main className="flex min-h-0 flex-1 overflow-hidden">
+            {/* Left Panel: Generation Controls */}
+            <div style={{ width: leftWidth }} className="h-full shrink-0">
+              <GenerationPanel
+                prompt={prompt}
+                referenceImage={referenceImage}
+                config={config}
+                styleProfiles={allStyleProfiles}
+                selectedStyleProfileId={selectedStyleProfileId}
+                isEnhancing={isEnhancing}
+                enhanceError={enhanceError}
+                enhancementDraft={enhancementDraft}
+                editedEnhancedPrompt={editedEnhancedPrompt}
+                isGenerating={isGenerating}
+                elapsedMs={elapsedMs}
+                error={apiError}
+                history={history}
+                activeDocId={doc.id}
+                promptTextareaRef={promptTextareaRef}
+                onPromptChange={(val) => {
+                  setPrompt(val);
+                  if (acceptedEnhancement && val !== acceptedEnhancement.enhancedPrompt) {
+                    setAcceptedEnhancement(null);
+                  }
+                }}
+                onReferenceImageChange={setReferenceImage}
+                onConfigChange={setConfig}
+                onSelectStyleProfile={setSelectedStyleProfileId}
+                onOpenStyleEditor={() => setStyleEditorOpen(true)}
+                onEnhancePrompt={handleEnhancePrompt}
+                onEditEnhancedPrompt={setEditedEnhancedPrompt}
+                onAcceptEnhancement={handleAcceptEnhancement}
+                onRejectEnhancement={handleRejectEnhancement}
+                onDismissEnhanceError={() => setEnhanceError(null)}
+                onGenerate={() => runGeneration(prompt, config, referenceImage)}
+                onCancel={handleCancelGeneration}
+                onDismissError={() => setApiError(null)}
+                onSelectExample={handleSelectExample}
+                onOpenHistoryEntry={handleOpenHistoryEntry}
+                onRegenerateHistoryEntry={(entry) => {
+                  setPrompt(entry.prompt);
+                  setReferenceImage(entry.referenceImage ?? null);
+                  setConfig(entry.config);
+                  runGeneration(
+                    entry.prompt,
+                    entry.config,
+                    entry.referenceImage ?? null
+                  );
+                }}
+                onDuplicateHistoryPrompt={(entry) => {
+                  setPrompt(entry.prompt);
+                  setReferenceImage(entry.referenceImage ?? null);
+                  setConfig(entry.config);
+                  promptTextareaRef.current?.focus();
+                }}
+                onDeleteHistoryEntry={handleDeleteHistoryEntry}
+                onCompareHistoryEntry={(entry) => {
+                  setCompareInitialLeft(entry.id);
+                  setCompareOpen(true);
+                }}
+              />
+            </div>
+
+            {/* Left Resize Handle */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize generation panel"
+              onMouseDown={(e) => startResize("left", e)}
+              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40"
             />
-          </div>
 
-          {/* Left Resize Handle */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize generation panel"
-            onMouseDown={(e) => startResize("left", e)}
-            className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40"
-          />
-
-          {/* Center Panel: SVG Canvas */}
-          <SvgCanvas
-            svgMarkup={currentSvg}
-            photo={doc.photo}
-            nodeMap={parsedTree?.nodeMap ?? {}}
-            selectedEditorId={selectedEditorId}
-            hoveredEditorId={hoveredEditorId}
-            background={canvasBg}
-            compareMode={compareMode}
-            overlayOpacity={overlayOpacity}
-            isGenerating={isGenerating}
-            onSelectElement={setSelectedEditorId}
-            onHoverElement={setHoveredEditorId}
-            onBackgroundChange={setCanvasBg}
-            onCompareModeChange={setCompareMode}
-            onOverlayOpacityChange={setOverlayOpacity}
-          />
-
-          {/* Right Resize Handle */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize inspector panel"
-            onMouseDown={(e) => startResize("right", e)}
-            className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40"
-          />
-
-          {/* Right Panel: Inspector & Editor */}
-          <div style={{ width: rightWidth }} className="h-full shrink-0">
-            <InspectorPanel
-              activeTab={inspectorTab}
-              doc={doc}
-              currentSvg={currentSvg}
-              rootNode={parsedTree?.root ?? null}
-              selectedNode={selectedNode}
+            {/* Center Panel: SVG Canvas */}
+            <SvgCanvas
+              svgMarkup={currentSvg}
+              photo={doc.photo}
+              nodeMap={parsedTree?.nodeMap ?? {}}
               selectedEditorId={selectedEditorId}
               hoveredEditorId={hoveredEditorId}
-              selectedTransform={selectedTransform}
-              globalTransform={globalTransform}
-              currentDiagnostics={currentDiagnostics}
-              hasEdits={hasEdits}
-              onTabChange={setInspectorTab}
+              background={canvasBg}
+              compareMode={compareMode}
+              overlayOpacity={overlayOpacity}
+              isGenerating={isGenerating}
               onSelectElement={setSelectedEditorId}
               onHoverElement={setHoveredEditorId}
-              onUpdateAttributes={handleUpdateAttributes}
-              onUpdateText={handleUpdateText}
-              onToggleVisibility={handleToggleVisibility}
-              onUpdateTransform={handleUpdateTransform}
-              onDuplicateElement={handleDuplicateElement}
-              onDeleteElement={handleDeleteElement}
-              onReorderElement={handleReorderElement}
-              onResetElement={handleResetElement}
-              onGlobalTransformChange={handleGlobalTransformChange}
-              onReplaceColorGlobally={handleReplaceColorGlobally}
-              onRecolorGlobally={handleRecolorGlobally}
-              onResetAllEdits={handleResetAllEdits}
-              onApplyEditedSource={handleApplyEditedSource}
+              onBackgroundChange={setCanvasBg}
+              onCompareModeChange={setCompareMode}
+              onOverlayOpacityChange={setOverlayOpacity}
             />
-          </div>
-        </main>
+
+            {/* Right Resize Handle */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize inspector panel"
+              onMouseDown={(e) => startResize("right", e)}
+              className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-primary/40"
+            />
+
+            {/* Right Panel: Inspector & Editor */}
+            <div style={{ width: rightWidth }} className="h-full shrink-0">
+              <InspectorPanel
+                activeTab={inspectorTab}
+                doc={doc}
+                currentSvg={currentSvg}
+                rootNode={parsedTree?.root ?? null}
+                selectedNode={selectedNode}
+                selectedEditorId={selectedEditorId}
+                hoveredEditorId={hoveredEditorId}
+                selectedTransform={selectedTransform}
+                globalTransform={globalTransform}
+                currentDiagnostics={currentDiagnostics}
+                activeStyleProfile={activeStyleProfile}
+                hasEdits={hasEdits}
+                onTabChange={setInspectorTab}
+                onSelectElement={setSelectedEditorId}
+                onHoverElement={setHoveredEditorId}
+                onUpdateAttributes={handleUpdateAttributes}
+                onUpdateText={handleUpdateText}
+                onToggleVisibility={handleToggleVisibility}
+                onUpdateTransform={handleUpdateTransform}
+                onDuplicateElement={handleDuplicateElement}
+                onDeleteElement={handleDeleteElement}
+                onReorderElement={handleReorderElement}
+                onResetElement={handleResetElement}
+                onGlobalTransformChange={handleGlobalTransformChange}
+                onReplaceColorGlobally={handleReplaceColorGlobally}
+                onRecolorGlobally={handleRecolorGlobally}
+                onApplyNormalization={handleApplyNormalization}
+                onResetAllEdits={handleResetAllEdits}
+                onApplyEditedSource={handleApplyEditedSource}
+              />
+            </div>
+          </main>
+        )}
+
+        {/* Style Profile Editor / Custom Save Dialog */}
+        <StyleProfileEditorDialog
+          open={styleEditorOpen}
+          onOpenChange={setStyleEditorOpen}
+          profile={styleProfileForEditor}
+          onApplyProfileChanges={(updated) => {
+            setSessionProfileOverrides((prev) => ({
+              ...prev,
+              [updated.id]: updated,
+            }));
+            setSelectedStyleProfileId(updated.id);
+            showToast(`Updated "${updated.name}" for this session`);
+          }}
+          onSaveCustomProfile={(saved) => {
+            const nextList = saveCustomStyleProfile(saved);
+            setCustomStyleProfiles(nextList);
+            setSelectedStyleProfileId(saved.id);
+            showToast(`Saved custom style profile "${saved.name}" locally`);
+          }}
+          onDeleteCustomProfile={(id) => {
+            const nextList = deleteCustomStyleProfile(id);
+            setCustomStyleProfiles(nextList);
+            if (selectedStyleProfileId === id) {
+              setSelectedStyleProfileId("flat-vector");
+            }
+            showToast("Deleted custom style profile");
+          }}
+        />
 
         {/* Side-by-side generation comparison modal */}
         <HistoryCompareDialog

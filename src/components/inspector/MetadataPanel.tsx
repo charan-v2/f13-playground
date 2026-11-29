@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { buildRequestedVsObservedReport } from "@/lib/svg/consistency";
 import { formatBytes, type SvgDiagnostics } from "@/lib/svg/metadata";
 import type { ActiveSvgDocument } from "@/types/playground";
 
@@ -46,6 +47,15 @@ export function MetadataPanel({
   const sortedTags = Object.entries(currentDiagnostics.tagCounts).sort(
     (a, b) => b[1] - a[1]
   );
+
+  const requestedVsObserved = React.useMemo(() => {
+    if (!doc.requestedStyle) return null;
+    return buildRequestedVsObservedReport(
+      doc.sanitizedOriginalSvg,
+      doc.requestedStyle.styleProfile,
+      doc.requestedStyle.visualSpecification
+    );
+  }, [doc.requestedStyle, doc.sanitizedOriginalSvg]);
 
   return (
     <div className="playground-scroll flex h-full flex-col divide-y divide-border overflow-y-auto">
@@ -192,6 +202,114 @@ export function MetadataPanel({
           />
         </div>
       </div>
+
+      {/* Requested Style vs Observed Output */}
+      {requestedVsObserved && doc.requestedStyle && (
+        <div className="space-y-2 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Requested vs. Observed
+            </span>
+            {requestedVsObserved.paletteAdherencePercent !== null && (
+              <Badge
+                variant={
+                  requestedVsObserved.paletteAdherencePercent >= 70
+                    ? "success"
+                    : "warning"
+                }
+              >
+                {requestedVsObserved.paletteAdherencePercent}% palette match
+              </Badge>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 text-[11px]">
+            <div className="rounded border border-border/70 bg-muted/25 p-2">
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                Requested Style
+              </div>
+              {requestedVsObserved.requested.profileName && (
+                <div>
+                  <span className="text-muted-foreground">Profile: </span>
+                  <span className="font-medium text-foreground">
+                    {requestedVsObserved.requested.profileName}
+                  </span>
+                </div>
+              )}
+              {requestedVsObserved.requested.perspective && (
+                <div>
+                  <span className="text-muted-foreground">Perspective: </span>
+                  <span>{requestedVsObserved.requested.perspective}</span>
+                </div>
+              )}
+              {requestedVsObserved.requested.outlineStyle && (
+                <div>
+                  <span className="text-muted-foreground">Outlines: </span>
+                  <span>{requestedVsObserved.requested.outlineStyle}</span>
+                </div>
+              )}
+              {requestedVsObserved.requested.colorPalette.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {requestedVsObserved.requested.colorPalette.map((hex) => (
+                    <span
+                      key={hex}
+                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-1 py-0.5 font-mono text-[9px]"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-xs border border-black/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                      {hex}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded border border-border/70 bg-muted/25 p-2">
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                Actually Observed in SVG
+              </div>
+              <div>
+                <span className="text-muted-foreground">Outlines present: </span>
+                <span>
+                  {requestedVsObserved.observed.hasOutlines
+                    ? `Yes (${requestedVsObserved.observed.observedStrokeWidths.join(", ") || "default"}px)`
+                    : "No strokes detected"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Gradients: </span>
+                <span>
+                  {requestedVsObserved.observed.hasGradients ? "Yes" : "None (flat fills)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Aspect ratio: </span>
+                <span className="font-mono">
+                  {requestedVsObserved.observed.aspectRatio}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {requestedVsObserved.observed.diagnostics.uniqueColors
+                  .slice(0, 8)
+                  .map((swatch) => (
+                    <span
+                      key={swatch.color}
+                      className="inline-flex items-center gap-1 rounded border border-border bg-background px-1 py-0.5 font-mono text-[9px]"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-xs border border-black/15"
+                        style={{ backgroundColor: swatch.color }}
+                      />
+                      {swatch.color}
+                    </span>
+                  ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Element Tag Breakdown */}
       <div className="space-y-2 p-3">

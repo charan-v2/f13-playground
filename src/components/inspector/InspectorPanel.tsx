@@ -7,7 +7,9 @@ import { LayersPanel } from "@/components/inspector/LayersPanel";
 import { MetadataPanel } from "@/components/inspector/MetadataPanel";
 import { PropertiesPanel } from "@/components/inspector/PropertiesPanel";
 import { SvgSourcePanel } from "@/components/source-editor/SvgSourcePanel";
+import type { StyleProfile } from "@/lib/styles/profiles";
 import type { SvgDiagnostics } from "@/lib/svg/metadata";
+import type { SvgNormalizationOptions } from "@/lib/svg/normalize";
 import type { SvgNodeInfo } from "@/lib/svg/parser";
 import type {
   ElementTransformState,
@@ -26,6 +28,7 @@ export interface InspectorPanelProps {
   selectedTransform: ElementTransformState;
   globalTransform: GlobalTransformState;
   currentDiagnostics: SvgDiagnostics;
+  activeStyleProfile: StyleProfile | null;
   hasEdits: boolean;
   onTabChange: (tab: InspectorTab) => void;
   onSelectElement: (editorId: string | null) => void;
@@ -44,6 +47,7 @@ export interface InspectorPanelProps {
   onGlobalTransformChange: (next: GlobalTransformState) => void;
   onReplaceColorGlobally: (fromColor: string, toColor: string) => void;
   onRecolorGlobally: (color: string) => void;
+  onApplyNormalization: (options: SvgNormalizationOptions) => void;
   onResetAllEdits: () => void;
   onApplyEditedSource: (sanitizedSvg: string) => void;
 }
@@ -59,6 +63,7 @@ export function InspectorPanel({
   selectedTransform,
   globalTransform,
   currentDiagnostics,
+  activeStyleProfile,
   hasEdits,
   onTabChange,
   onSelectElement,
@@ -74,6 +79,7 @@ export function InspectorPanel({
   onGlobalTransformChange,
   onReplaceColorGlobally,
   onRecolorGlobally,
+  onApplyNormalization,
   onResetAllEdits,
   onApplyEditedSource,
 }: InspectorPanelProps) {
@@ -111,6 +117,7 @@ export function InspectorPanel({
             selectedTransform={selectedTransform}
             globalTransform={globalTransform}
             palette={currentDiagnostics.uniqueColors}
+            activeStyleProfile={activeStyleProfile}
             hasEdits={hasEdits}
             onSelectElement={onSelectElement}
             onUpdateAttributes={onUpdateAttributes}
@@ -124,6 +131,7 @@ export function InspectorPanel({
             onGlobalTransformChange={onGlobalTransformChange}
             onReplaceColorGlobally={onReplaceColorGlobally}
             onRecolorGlobally={onRecolorGlobally}
+            onApplyNormalization={onApplyNormalization}
             onResetAllEdits={onResetAllEdits}
           />
         </TabsContent>

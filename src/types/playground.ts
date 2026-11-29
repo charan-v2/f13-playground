@@ -3,7 +3,11 @@ import type {
   F13PhotoResult,
   F13ReferenceImage,
 } from "@/lib/f13/types";
+import type { VisualSpecification } from "@/lib/gemini/types";
+import type { StyleProfile } from "@/lib/styles/profiles";
 import type { SvgDiagnostics } from "@/lib/svg/metadata";
+
+export type WorkspaceMode = "playground" | "consistency";
 
 export type CanvasBackground = "checkerboard" | "white" | "dark";
 
@@ -35,6 +39,14 @@ export interface ActiveSvgDocument {
   photo: F13PhotoResult | null;
   /** Optional reference image sent to F13 for image-to-SVG generation */
   referenceImage?: F13ReferenceImage | null;
+  /** Optional requested style metadata when generated via Prompt Studio / Style Profile */
+  requestedStyle?: {
+    rawPrompt: string;
+    enhancedPrompt?: string | null;
+    styleProfile?: StyleProfile | null;
+    visualSpecification?: VisualSpecification | null;
+    potentialLimitations?: string[];
+  } | null;
   /** Warnings emitted during sanitization */
   sanitizationWarnings: string[];
   /** Diagnostics computed from the original sanitized SVG */
