@@ -11,6 +11,7 @@ import {
   FlipVertical,
   CornerLeftUp,
   Palette,
+  Printer,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -52,6 +53,7 @@ export interface PropertiesPanelProps {
   onReplaceColorGlobally: (fromColor: string, toColor: string) => void;
   onRecolorGlobally: (color: string) => void;
   onApplyNormalization: (options: SvgNormalizationOptions) => void;
+  onPrintColoringPage: () => void;
   onResetAllEdits: () => void;
 }
 
@@ -75,6 +77,7 @@ export function PropertiesPanel({
   onReplaceColorGlobally,
   onRecolorGlobally,
   onApplyNormalization,
+  onPrintColoringPage,
   onResetAllEdits,
 }: PropertiesPanelProps) {
   const [uniformScale, setUniformScale] = React.useState(true);
@@ -785,6 +788,65 @@ export function PropertiesPanel({
               })
             }
           />
+        </div>
+
+        {/* Coloring page / Uncolor mode for children */}
+        <div className="space-y-2 rounded-md border border-border/70 bg-muted/30 p-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-foreground">
+              Coloring page (uncolor)
+            </span>
+            <Switch
+              aria-label="Coloring page mode"
+              checked={globalTransform.coloringPage}
+              onCheckedChange={(checked) =>
+                onGlobalTransformChange({
+                  ...globalTransform,
+                  coloringPage: checked,
+                })
+              }
+            />
+          </div>
+          <p className="text-[10px] leading-snug text-muted-foreground">
+            Uncolors all fills and gradients to white with crisp black outlines
+            so children can print and color the SVG.
+          </p>
+          {globalTransform.coloringPage && (
+            <div className="space-y-2 border-t border-border/60 pt-2">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">
+                    Outline thickness
+                  </span>
+                  <span className="font-mono text-[10px] tabular-nums">
+                    {globalTransform.coloringStrokeWidth}px
+                  </span>
+                </div>
+                <Slider
+                  min={0.5}
+                  max={8}
+                  step={0.5}
+                  value={[globalTransform.coloringStrokeWidth]}
+                  onValueChange={([v]) =>
+                    onGlobalTransformChange({
+                      ...globalTransform,
+                      coloringStrokeWidth: v,
+                    })
+                  }
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="w-full"
+                onClick={onPrintColoringPage}
+              >
+                <Printer className="h-3 w-3" />
+                <span>Print coloring page</span>
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Hide all SVG text */}

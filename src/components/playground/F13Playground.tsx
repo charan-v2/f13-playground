@@ -43,6 +43,7 @@ import {
 import {
   cleanSvgForExport,
   downloadBase64Png,
+  printSvgColoringPage,
   renderSvgToPngBlob,
   svgToHtmlEmbed,
   svgToReactComponent,
@@ -67,6 +68,7 @@ import {
   replaceColorGlobally,
   resetElementFromOriginal,
   setAllTextVisibility,
+  setColoringPageMode,
   toggleElementVisibility,
   updateElementAttributes,
   updateElementText,
@@ -523,6 +525,7 @@ export function F13Playground() {
       return;
     }
     svgHistory.set(tree.svgWithEditorIds);
+    setGlobalTransform(DEFAULT_GLOBAL_TRANSFORM);
     setSelectedEditorId(null);
     showToast(
       result.appliedSteps.length > 0
@@ -591,14 +594,29 @@ export function F13Playground() {
 
   const handleGlobalTransformChange = (next: GlobalTransformState) => {
     const hideTextChanged = next.hideAllText !== globalTransform.hideAllText;
+    const coloringChanged =
+      next.coloringPage !== globalTransform.coloringPage ||
+      (next.coloringPage &&
+        next.coloringStrokeWidth !== globalTransform.coloringStrokeWidth);
     setGlobalTransform(next);
     svgHistory.set((prev) => {
       let updated = applyGlobalSvgStyles(prev, next);
       if (hideTextChanged) {
         updated = setAllTextVisibility(updated, next.hideAllText);
       }
+      if (coloringChanged) {
+        updated = setColoringPageMode(
+          updated,
+          next.coloringPage,
+          next.coloringStrokeWidth
+        );
+      }
       return updated;
     });
+  };
+
+  const handlePrintColoringPage = () => {
+    printSvgColoringPage(currentSvg, doc.prompt || "Coloring Page");
   };
 
   const handleReplaceColorGlobally = (fromColor: string, toColor: string) => {
@@ -625,6 +643,7 @@ export function F13Playground() {
       return;
     }
     svgHistory.set(tree.svgWithEditorIds);
+    setGlobalTransform(DEFAULT_GLOBAL_TRANSFORM);
     setSelectedEditorId(null);
     showToast("Applied edited SVG source");
   };
@@ -1040,6 +1059,7 @@ export function F13Playground() {
                 onReplaceColorGlobally={handleReplaceColorGlobally}
                 onRecolorGlobally={handleRecolorGlobally}
                 onApplyNormalization={handleApplyNormalization}
+                onPrintColoringPage={handlePrintColoringPage}
                 onResetAllEdits={handleResetAllEdits}
                 onApplyEditedSource={handleApplyEditedSource}
               />

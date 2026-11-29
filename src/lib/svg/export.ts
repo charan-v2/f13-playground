@@ -353,3 +353,81 @@ export async function renderSvgToPngBlob(
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * Prints the SVG centered on a clean white page using a hidden iframe,
+ * suitable for printing children's coloring pages.
+ */
+export function printSvgColoringPage(
+  svgMarkup: string,
+  title = "Coloring Page"
+): void {
+  if (typeof document === "undefined") return;
+  const clean = cleanSvgForExport(svgMarkup);
+  const safeTitle = title
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+
+  const html = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${safeTitle}</title>
+    <style>
+      @page { margin: 12mm; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      svg {
+        max-width: 100%;
+        max-height: 95vh;
+        width: auto;
+        height: auto;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>${clean}</body>
+</html>`;
+
+  const cleanup = () => {
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
+    }
+  };
+
+  iframe.onload = () => {
+    const win = iframe.contentWindow;
+    if (!win) {
+      cleanup();
+      return;
+    }
+    win.addEventListener("afterprint", cleanup, { once: true });
+    win.focus();
+    win.print();
+    window.setTimeout(cleanup, 60_000);
+  };
+
+  document.body.appendChild(iframe);
+  iframe.srcdoc = html;
+}

@@ -1,6 +1,8 @@
 export const EDITOR_ID_ATTR = "data-f13-eid";
 export const BASE_TRANSFORM_ATTR = "data-f13-base-transform";
 export const EDIT_TRANSFORM_ATTR = "data-f13-edit-transform";
+export const COLORING_ORIG_ATTR = "data-f13-coloring-orig";
+export const COLORING_ORIG_CSS_ATTR = "data-f13-coloring-orig-css";
 
 export const NON_SELECTABLE_TAGS = new Set([
   "defs",

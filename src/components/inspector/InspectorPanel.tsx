@@ -48,6 +48,7 @@ export interface InspectorPanelProps {
   onReplaceColorGlobally: (fromColor: string, toColor: string) => void;
   onRecolorGlobally: (color: string) => void;
   onApplyNormalization: (options: SvgNormalizationOptions) => void;
+  onPrintColoringPage: () => void;
   onResetAllEdits: () => void;
   onApplyEditedSource: (sanitizedSvg: string) => void;
 }
@@ -80,6 +81,7 @@ export function InspectorPanel({
   onReplaceColorGlobally,
   onRecolorGlobally,
   onApplyNormalization,
+  onPrintColoringPage,
   onResetAllEdits,
   onApplyEditedSource,
 }: InspectorPanelProps) {
@@ -132,6 +134,7 @@ export function InspectorPanel({
             onReplaceColorGlobally={onReplaceColorGlobally}
             onRecolorGlobally={onRecolorGlobally}
             onApplyNormalization={onApplyNormalization}
+            onPrintColoringPage={onPrintColoringPage}
             onResetAllEdits={onResetAllEdits}
           />
         </TabsContent>
